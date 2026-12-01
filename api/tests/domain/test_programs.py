@@ -25,6 +25,10 @@ PACKAGES = sorted(
 PUBLISHED_MAJORS = [
     path for path in PACKAGES if (meta := load_package(path).meta).kind == "major" and meta.published
 ]
+# Majors whose rules in SIS do not fit the standard length, and the finish a full load reaches.
+# Anesthesia Technology: SIS's December 2026 rules (ANT 101 after BIO 217, ANT 496 after ANT 495)
+# make the practicum chain a term longer; to confirm with the college (scripts/curricula/NOTES.md).
+LATE_FINISH = {"coht-anesthesia-technology": Term(2031, Season.FALL)}
 
 
 @pytest.fixture(scope="module")
@@ -53,13 +57,16 @@ def test_a_new_student_can_plan_every_published_major(path: Path, catalog: Catal
     planned = {item.code for term in plan.terms for item in term.items if item.code}
     assert planned <= set(catalog.courses), "every planned course is in the catalog"
     assert plan.graduation_term is not None and plan.on_time_term is not None
-    assert plan.graduation_term <= plan.on_time_term, "a full load finishes within the standard length"
+    if path.name in LATE_FINISH:
+        assert plan.graduation_term == LATE_FINISH[path.name]
+    else:
+        assert plan.graduation_term <= plan.on_time_term, "a full load finishes within the standard length"
     assert not [issue.message for issue in plan.issues if "still needs" in issue.message]
 
 
 def test_five_year_degrees_have_ten_regular_semesters(catalog: Catalog, today: date) -> None:
     dentistry = catalog.programs["cod-dental-surgery"]
-    assert dentistry.standard_terms == 10 and dentistry.total_units == 189
+    assert dentistry.standard_terms == 10 and dentistry.total_units == 183
     assert catalog.programs["casc-biology"].standard_terms == 8
     options = PlanOptions(max_units=21, regular_terms_to_graduate=dentistry.standard_terms)
     plan = build_plan(dentistry, catalog, build_record([]), options, today)
@@ -77,9 +84,12 @@ def test_a_prerequisite_missing_from_the_catalog_is_a_note_not_a_course(catalog:
 
 
 def test_courses_added_from_documents_say_where_they_came_from(catalog: Catalog) -> None:
-    for code in ("OVS 101", "BDS 200", "ANT 101", "RAD 101", "BDT 210", "HCT 101", "ACC 201"):
+    for code in ("ANT 370", "BDS 502", "HCT 209", "RAD 420"):
         course = catalog.courses[code]
         assert any("not in the SIS course catalog yet" in notice for notice in course.notices), code
+    # Once SIS lists one, its SIS entry replaces the document's and the notice goes.
+    for code in ("OVS 101", "BDS 200", "ANT 101", "RAD 101", "BDT 210", "HCT 101", "ACC 201"):
+        assert not any("not in the SIS course catalog yet" in n for n in catalog.courses[code].notices), code
     # Internships and practicums the study plans put in summer run only then.
     for code in ("BIO 485", "CHE 352", "PHY 389", "LIT 390", "PSY 480", "OVS 390", "ANT 295", "ANT 399"):
         assert catalog.courses[code].offered_terms == frozenset({Season.SUMMER}), code

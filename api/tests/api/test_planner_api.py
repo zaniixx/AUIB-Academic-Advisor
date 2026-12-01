@@ -283,7 +283,9 @@ def test_move_options_explain_each_term(client: TestClient) -> None:
     by_term = {option["term"]["label"]: option for option in found["options"]}
     assert "Fall 2027" not in by_term  # where it is now
     assert by_term["Spring 2027"]["valid"] is False
-    assert by_term["Spring 2027"]["problems"] == ["CSC 313 needs CSC 231 done before Spring 2027."]
+    assert by_term["Spring 2027"]["problems"] == [
+        "CSC 313 needs MAT 130 and CSC 231 done before Spring 2027."
+    ]
     later = by_term["Spring 2029"]
     assert later["valid"] is True and later["terms_later"] == 1
     assert later["graduation_term"]["label"] == "Fall 2029"

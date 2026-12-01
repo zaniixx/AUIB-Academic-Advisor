@@ -436,14 +436,14 @@ def test_encrypted_backup_round_trip(client: TestClient, admin_headers: dict[str
         read_backup(tampered, passphrase)
 
     data = read_backup(blob, passphrase)
-    assert len(data["tables"]["courses"]) == 821
+    assert len(data["tables"]["courses"]) == 1016
     # Restore into an empty database (on PostgreSQL, the same one emptied): everything comes back,
     # including the hidden flag.
     other = build_app()
     with other.state.session_factory() as session:
         counts = restore_data(session, data)
         session.commit()
-        assert counts["courses"] == 821
+        assert counts["courses"] == 1016
         assert session.get(CourseRow, "CSC 101").hidden is True
 
 
@@ -475,7 +475,7 @@ def test_restore_from_the_admin_page(client: TestClient, admin_headers: dict[str
     check = client.post(f"{ADMIN}/restore/check", json=upload, headers=admin_headers).json()
     assert check["restorable"] is True
     courses = next(table for table in check["tables"] if table["name"] == "courses")
-    assert courses == {"name": "courses", "in_backup": 821, "now": 821}
+    assert courses == {"name": "courses", "in_backup": 1016, "now": 1016}
     assert client.get("/api/v1/courses/CSC 101").status_code == 404  # checking changes nothing
 
     assert (
@@ -484,7 +484,7 @@ def test_restore_from_the_admin_page(client: TestClient, admin_headers: dict[str
     done = client.post(
         f"{ADMIN}/restore", json={**upload, "confirm": "RESTORE"}, headers=admin_headers
     ).json()
-    assert done["restored"]["courses"] == 821
+    assert done["restored"]["courses"] == 1016
     assert "audit_log" not in done["restored"]
     assert done["audit_log_kept"] is True
     assert client.get("/api/v1/courses/CSC 101").status_code == 200  # back as it was in the backup

@@ -47,13 +47,13 @@ def test_insights_list_gateways(client: TestClient) -> None:
 
 def test_course_search_and_detail_show_rules_beside_their_source(client: TestClient) -> None:
     found = client.get("/api/v1/courses", params={"q": "machine learning"}).json()
-    assert [c["code"] for c in found["courses"]] == ["CSC 333"]
+    assert [c["code"] for c in found["courses"]] == ["CSC 333", "ECE 421"]
     assert client.get("/api/v1/courses", params={"q": "csc231"}).json()["courses"][0]["code"] == "CSC 231"
+    rule = client.get("/api/v1/courses/CSC 313").json()["rules"][0]
+    assert rule["rule"] == "MAT 130 AND CSC 231"
+    assert rule["source_text"] == "Prerequisite: MAT 130 and CSC 231"
+    assert rule["english"] == "MAT 130 and CSC 231"
     detail = client.get("/api/v1/courses/CSC 231").json()
-    rule = detail["rules"][0]
-    assert rule["rule"] == "CSC 230 AND MAT 111"
-    assert rule["source_text"] == "Prerequisites: CSC 230 and MAT 111"
-    assert rule["english"] == "CSC 230 and MAT 111"
     assert {"CSC 313", "CSC 343"} <= {c["code"] for c in detail["unlocks"]}
     assert client.get("/api/v1/courses/XYZ 999").status_code == 404
     assert detail["offered_terms"] is None

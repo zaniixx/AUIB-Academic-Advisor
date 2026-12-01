@@ -36,7 +36,7 @@ def test_map_links_prerequisites(cs_program: Program, cs_catalog: Catalog, today
     journey = degree_map(plan, record, cs_catalog, cs_program, Term(2026, Season.FALL))
     edges = {(edge.source, edge.target) for edge in journey.edges}
     assert ("CSC 230", "CSC 231") in edges
-    assert ("MAT 111", "CSC 231") in edges
+    assert ("MAT 130", "CSC 313") in edges  # a prerequisite from another subject
     assert ("CSC 390", "CSC 499") in edges  # "all 300-level major courses" includes the internships
     column = {node.key: node.column for node in journey.nodes}
     assert all(column[source] < column[target] for source, target in edges)

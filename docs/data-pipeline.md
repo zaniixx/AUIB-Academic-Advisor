@@ -9,9 +9,11 @@ Adding a program, major or minor, is a data task with no code changes (F0.6). Th
 
 AUIB counts course load in credits. The data files and the code call that field `units`, as the SIS export does (`units`, `units_required`, `total_units`); everything people read says credits.
 
-The catalog holds 821 courses: the 626 from the SIS scrape of 8 October 2026 (the CS free-elective
-requirement lists the undergraduate courses SIS offers), and 195 more that AUIB's released curricula
-require but SIS does not list (see [Programs from the released curricula](#programs-from-the-released-curricula)). A program can only list courses
+The catalog holds 1016 courses: the 996 the SIS catalog listed on 1 December 2026 (see [Refreshing
+courses and class schedules from SIS](#refreshing-courses-and-class-schedules-from-sis)), 13 that AUIB's
+released curricula require but SIS still does not list (see [Programs from the released
+curricula](#programs-from-the-released-curricula)), and 7 from the first SIS scrape (8 October 2026) that
+SIS no longer lists, kept so plans that name them still read. A program can only list courses
 that are in the catalog, and validation stops a program that lists one that is not.
 
 Computer Science came from SIS; the Psychology and Teaching and Learning Design minors and 18 more majors
@@ -45,6 +47,34 @@ Run the SIS scraper under a student login of the program, or ask the registrar f
 and convert it to the same JSON format. The scraper writes `courses.json`, `requirements.json` and
 saved HTML pages to a folder such as `sis_data/`. That folder holds the student's browser session and
 progress, so it must stay out of git (it is in `.gitignore`).
+
+### Refreshing courses and class schedules from SIS
+
+When AUIB publishes a new term or changes courses on SIS, two scripts in `scripts/sis/` refresh the
+catalog and give the term schedules (F0.5) to upload. They need Node (with `npm ci` run in `web/`, for
+Playwright) and Python:
+
+```sh
+node scripts/sis/scrape.js --terms 2701,2702        # opens Chromium: sign in to SIS there
+python scripts/sis/parse_scrape.py sis_data/scrape-<date>            # report only
+python scripts/sis/parse_scrape.py sis_data/scrape-<date> --write    # also update data/catalog/courses.json
+```
+
+`scrape.js` waits for you to sign in with your AUIB account (it never sees the password), then saves
+every course in the SIS catalog and the classes of each undergraduate course in the given terms, as
+raw pages under `sis_data/scrape-<date>/` (git-ignored). Terms are SIS term codes: the year the
+academic year ends in, then 1 Fall, 2 Spring, 3 Summer (2702 is 2026/2027 Spring). If the SIS session
+ends, run it again; it continues where it stopped. It reads the course pages behind "Enroll by My
+Requirements", because SIS Class Search failed for every term in December 2026 and the classic
+schedule page is closed to students.
+
+`parse_scrape.py` writes, into the same folder, `report.md` (new courses, changed titles, credits
+and descriptions, courses SIS no longer lists), `courses.json` and one
+`schedule-<term>-<season>-<year>.csv` per term. With `--write` it merges the SIS courses into the
+catalog: SIS values replace the title, credits and description, a course added from a college
+curriculum loses its "not in the SIS course catalog yet" notice once SIS lists it, and hand-kept
+`offered_terms` and courses SIS does not list are kept. Then validate, seal and import as below,
+and upload each schedule CSV in the admin page, Term schedules, for its term.
 
 ## 2. Make a package
 
@@ -161,10 +191,10 @@ unclear or disagrees with SIS is commented in the script where it is made.
 | Biology, Chemistry, Physics, English Literature, Psychology (`casc-…`) | CAS degree plans 2023 (suggested study plans) | 120 each | Published |
 | International Relations and Security Studies (`cis-international-relations`) | CIS curriculum, Fall 2023 | 120 | Published |
 | Business Administration: Accounting, Entrepreneurship, Finance and Banking, Management, Management Information Systems, Marketing (`cob-…`) | College of Business degree plans, November 2024 | 120 each | Published |
-| Optometry and Vision Sciences, Anesthesia Technology (`coht-…`) | College of Healthcare Technology curricula, appendices I–II and VII–VIII | 121, 123 | Published |
-| Dental Surgery (BDS) (`cod-dental-surgery`) | College of Dentistry curriculum | 189, ten semesters | Published |
-| Radiologic Sciences (`coht-radiologic-sciences`) | Healthcare Technology appendices III–IV | 117 of 120 | Draft: two courses share one code in the document |
-| Dental Technology (`coht-dental-technology`) | Healthcare Technology appendices V–VI | 119 of 120 | Draft: two courses share one code in the document |
+| Optometry and Vision Sciences, Anesthesia Technology (`coht-…`) | College of Healthcare Technology curricula, appendices I–II and VII–VIII | 120, 123 | Published |
+| Dental Surgery (BDS) (`cod-dental-surgery`) | College of Dentistry curriculum | 183, ten semesters | Published |
+| Radiologic Sciences (`coht-radiologic-sciences`) | Healthcare Technology appendices III–IV | 119 of 120 | Draft: two courses share one code in the document |
+| Dental Technology (`coht-dental-technology`) | Healthcare Technology appendices V–VI | 117 of 120 | Draft: two courses share one code in the document |
 | Pharmacy (BPharm) (`cop-pharmacy`) | College of Pharmacy curriculum | 174 of 180 | Draft: a required course is not in SIS, and the year-5 courses differ from SIS |
 
 A draft is imported unpublished, so students do not see it. Once the college confirms the missing
@@ -176,9 +206,17 @@ How the documents are modelled (the course-by-course details are in the sealed `
   humanities, two social sciences and two natural sciences, from SIS's lists (from the CS program) plus
   the courses the CIS and Healthcare Technology documents list for every program. A course a program
   names is required in its category.
-- **Courses missing from SIS.** 195 courses the documents require are added to the catalog from their
-  descriptions (credits and prerequisite sentences as printed), each with a notice that it is not in
-  SIS yet. Courses with no description are added with their title and credits only.
+- **Courses missing from SIS.** Courses the documents require but SIS did not list were added to the
+  catalog from their descriptions (credits and prerequisite sentences as printed), each with a notice
+  that it is not in SIS yet. Courses with no description were added with their title and credits only.
+  When SIS lists one (182 of 195 by December 2026), the SIS refresh replaces it with SIS's title,
+  credits and description.
+- **Credits from SIS.** Where SIS gives a course other credits than the curriculum, SIS wins (it is
+  what students register with). In December 2026 that left four "take every course" groups not adding
+  up; each group's credits, and the program total, were set to what its courses add up to in SIS
+  (Dental Surgery 189 to 183, Optometry 121 to 120, Radiologic Sciences 117 to 119, Dental Technology
+  119 to 117). The courses are listed in the sealed `scripts/curricula/NOTES.md` to confirm with the
+  colleges.
 - **Electives.** "Biology elective" and the like become the department's catalog courses at the
   program's level that are not already required; free electives are any undergraduate SIS course (300-
   or 400-level where the Business plans say so).

@@ -176,31 +176,36 @@ class Catalog:
 
     def prerequisite(self, code: str) -> Expr | None:
         rule = self.rules.get(code, {}).get(RuleKind.PRE)
-        return self._plannable(rule.expr) if rule and rule.expr is not None else None
+        return self._plannable(rule.expr, code) if rule and rule.expr is not None else None
 
     def corequisites(self, code: str) -> list[Expr]:
         """Rules satisfied by a course taken in the same term or earlier."""
         rules = self.rules.get(code, {})
         return [
-            self._plannable(rule.expr)
+            self._plannable(rule.expr, code)
             for kind in (RuleKind.CO, RuleKind.PRE_OR_CO)
             if (rule := rules.get(kind)) is not None and rule.expr is not None
         ]
 
-    def _plannable(self, expr: Expr) -> Expr:
-        """``expr`` with every course missing from the catalog turned into a note for the advisor.
+    def _plannable(self, expr: Expr, owner: str) -> Expr:
+        """``expr`` (a rule of course ``owner``) with every course missing from the catalog, and
+        ``owner`` itself, turned into a note for the advisor.
 
         A rule can name a course that does not exist (a misprint in a description, or a course
-        AUIB no longer lists). Planning it would add a course nobody can take, and requiring it
-        would hold up the course for good, so the student is told to check it instead.
+        AUIB no longer lists), or the course it belongs to (SIS gave MIS 495 "Prerequisite:
+        MIS 495" in December 2026). Planning the first would add a course nobody can take, and
+        requiring either would hold up the course for good, so the student is told to check it
+        instead.
         """
         match expr:
+            case CourseReq(code) if code == owner:
+                return AdvisoryReq(Advisory.NOTE, f"{code} itself, which looks like a misprint")
             case CourseReq(code) if code not in self.courses:
                 return AdvisoryReq(Advisory.NOTE, f"{code}, which is not in the course catalog")
             case AllOf(items):
-                return AllOf(tuple(self._plannable(item) for item in items))
+                return AllOf(tuple(self._plannable(item, owner) for item in items))
             case AnyOf(items):
-                return AnyOf(tuple(self._plannable(item) for item in items))
+                return AnyOf(tuple(self._plannable(item, owner) for item in items))
         return expr
 
     def subjects(self) -> frozenset[str]:

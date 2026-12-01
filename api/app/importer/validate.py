@@ -109,6 +109,13 @@ def validate_courses(course_list: CourseList) -> ValidationReport:
                     f"{CATALOG_FILE}: {code}",
                     f"Requisite {needed} is not in the catalog, so it cannot be planned",
                 )
+            if code in course_codes(rule.expr):
+                report.add(
+                    Severity.INFO,
+                    f"{CATALOG_FILE}: {code}",
+                    f"{rule.kind.value} rule names the course itself, so that part is ignored: "
+                    f"{rule.source_text!r}",
+                )
         scraped = {
             normalize_code(c) or c
             for part in ("prerequisites", "corequisites")
